@@ -1,6 +1,6 @@
 import os
 import logging
-from logging.handlers import RotatingFileHandler
+from logging.handlers import RotatingFileHandler, WatchedFileHandler
 from flask import Flask, request
 from flask_socketio import SocketIO, join_room
 from flask_cors import CORS
@@ -25,7 +25,10 @@ def setup_logging(app):
     if not os.path.exists('logs'):
         os.mkdir('logs')
     # Handler pentru fișier (obligatoriu UTF-8)
-    file_handler = RotatingFileHandler('logs/app.log', maxBytes=10240, backupCount=10, encoding='utf-8')
+    try:
+        file_handler = RotatingFileHandler('logs/app.log', maxBytes=10240, backupCount=10, encoding='utf-8', delay=True)
+    except AttributeError:
+        file_handler = WatchedFileHandler('logs/app.log', encoding='utf-8')
     file_handler.setFormatter(logging.Formatter(
         '%(asctime)s %(levelname)s: %(message)s [in %(pathname)s:%(lineno)d]'
     ))

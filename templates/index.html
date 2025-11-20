@@ -81,7 +81,7 @@
 
                     <div>
                         <label for="new-description" class="block text-sm font-medium text-gray-700">Descriere</label>
-                        <textarea id="new-description" name="description" rows="3" required placeholder="Detalii complete, pași de reproducere" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-green-500 focus:border-green-500"></textarea>
+                        <textarea id="new-description" name="description" rows="3" required placeholder="Detalii complete, pași de reproducere" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 text-sm border focus:ring-green-500 focus:border-green-500 resize-none"></textarea>
                     </div>
 
                     <div>
@@ -124,6 +124,17 @@
         let currentUser = null;
         let userList = [];
         let ticketsData = {};
+
+        // Mapare culori pentru a fi disponibilă și în funcția de actualizare
+        const StatusColorMap = {
+            'New': 'bg-blue-100 text-blue-800 border-blue-400',
+            'Open': 'bg-indigo-100 text-indigo-800 border-indigo-400',
+            'In Progress': 'bg-yellow-100 text-yellow-800 border-yellow-400',
+            'Claim Fixed': 'bg-orange-100 text-orange-800 border-orange-400',
+            'Fix Verified': 'bg-cyan-100 text-cyan-800 border-cyan-400',
+            'Resolved': 'bg-green-100 text-green-800 border-green-400',
+            'Closed': 'bg-gray-200 text-gray-600 border-gray-400',
+        };
 
         // === Elemente DOM ===
         const authStatusEl = document.getElementById('auth-status');
@@ -312,17 +323,15 @@
             // Status-urile permise
             const statuses = ['Open', 'In Progress', 'Claim Fixed', 'Fix Verified', 'Closed'];
 
-
             sortedTickets.forEach(ticket => {
-                const statusColor = {
-                    'New': 'bg-blue-100 text-blue-800',
-                    'Open': 'bg-indigo-100 text-indigo-800',
-                    'In Progress': 'bg-yellow-100 text-yellow-800',
-                    'Claim Fixed': 'bg-orange-100 text-orange-800', // Nou
-                    'Fix Verified': 'bg-cyan-100 text-cyan-800',    // Nou
-                    'Resolved': 'bg-green-100 text-green-800',
-                    'Closed': 'bg-gray-200 text-gray-600',
-                }[ticket.status] || 'bg-gray-100 text-gray-800';
+                const statusColorMap = StatusColorMap;
+
+                // Clasa de culoare a statusului curent (pentru borderul cardului)
+                const currentStatusColorClass = statusColorMap[ticket.status] || 'bg-gray-100 text-gray-800 border-gray-300';
+
+                // Culoarea de border verticală a cardului (folosim varianta 500 din clasa de border)
+                const cardBorderColorClass = currentStatusColorClass.split(' ').find(c => c.startsWith('border-')).replace('400', '500');
+
 
                 const priorityColor = {
                     'Highest': 'text-red-600 font-bold',
@@ -334,9 +343,19 @@
                 const assignedName = ticket.assignee_username ? ticket.assignee_username : 'Neatribuit';
 
                 // Crearea elementelor <option> pentru Select Status
-                const statusOptions = statuses.map(status =>
-                    `<option value="${status}" ${ticket.status === status ? 'selected' : ''}>${status}</option>`
-                ).join('');
+                const statusOptions = statuses.map(status => {
+                    // Preia clasa de culoare specifică pentru statusul curent
+                    const optionColorClass = statusColorMap[status] || 'bg-gray-100 text-gray-800 border-gray-300';
+
+                    // Returnează tag-ul <option> cu clasa de culoare aplicată.
+                    // Folosim .replace('border-', '') pentru a elimina clasa de border de pe opțiune,
+                    // care nu este necesară și poate fi problematică.
+                    return `<option value="${status}"
+                                    ${ticket.status === status ? 'selected' : ''}
+                                    class="${optionColorClass.replace('border-', '')}">
+                                ${status}
+                            </option>`;
+                }).join('');
 
 
                 // LOGICA PENTRU VIZIBILITATEA BUTONULUI DE ȘTERGERE
@@ -353,15 +372,16 @@
 
                 const ticketEl = document.createElement('div');
                 ticketEl.id = `ticket-${ticket.id}`;
-                // Am eliminat cursor-pointer din clasa de bază
-                ticketEl.className = 'ticket-card bg-white p-5 card border-l-4 border-indigo-500';
+                // Aplicăm clasa de border de la statusul curent (ex: border-indigo-500)
+                ticketEl.className = `ticket-card bg-white p-5 card border-l-4 ${cardBorderColorClass}`;
                 ticketEl.innerHTML = `
                     <div class="flex justify-between items-start mb-2">
                         <h3 class="text-lg font-semibold text-gray-800 cursor-pointer" onclick="toggleTicketDetails(${ticket.id})">
                             #${ticket.id} - ${ticket.title}
                         </h3>
-                        <select onchange="handleStatusChange(${ticket.id}, this.value)"
-                                class="w-1/4 max-w-[150px] px-2 py-0.5 text-xs font-medium rounded-md border border-gray-300 ${statusColor}">
+                        <select onchange="updateStatusAndColor(event, ${ticket.id}, this.value)"
+                                id="status-select-${ticket.id}"
+                                class="w-1/4 max-w-[150px] px-2 py-0.5 text-xs font-medium rounded-md border border-gray-300 bg-white">
                             ${statusOptions}
                         </select>
                     </div>
@@ -404,11 +424,54 @@
             });
         }
 
+        /**
+         * Aplică stilul noului status la borderul cardului și apelează actualizarea API.
+         */
+        function updateStatusAndColor(event, ticketId, newStatus) {
+            const selectEl = event.target;
+            const newColorClass = StatusColorMap[newStatus] || 'bg-gray-100 text-gray-800 border-gray-300';
+
+            // 1. Asigură-te că elementul <select> rămâne neutru (bg-white, border-gray-300)
+            selectEl.className = selectEl.className.split(' ').filter(c =>
+                !c.startsWith('bg-') && !c.startsWith('text-') && !c.startsWith('border-')
+            ).join(' ');
+
+            // Re-adăugăm clasele de bază necesare (care au fost specificate în HTML)
+            selectEl.classList.add('border', 'border-gray-300', 'bg-white', 'w-1/4', 'max-w-[150px]', 'px-2', 'py-0.5', 'text-xs', 'font-medium', 'rounded-md');
+
+            // 2. Aplică stilul pe cardul părinte (ROLUL PRINCIPAL)
+            const cardEl = document.getElementById(`ticket-${ticketId}`);
+            if (cardEl) {
+                // Elimină vechea culoare de border-l-4 (toate variantele posibile)
+                cardEl.classList.remove('border-indigo-500', 'border-blue-500', 'border-yellow-500', 'border-orange-500', 'border-cyan-500', 'border-green-500', 'border-gray-500');
+
+                // Aplică noua culoare de border, folosind o variantă mai închisă (500)
+                const cardBorderColor = newColorClass.split(' ').find(c => c.startsWith('border-'));
+                if (cardBorderColor) {
+                    // Înlocuiește clasa de border-*-400 cu border-*-500
+                    const newCardBorderClass = cardBorderColor.replace('400', '500');
+                    cardEl.classList.add(newCardBorderClass);
+                }
+            }
+
+
+            // 3. Apelează funcția existentă pentru a face apelul API
+            handleStatusChange(ticketId, newStatus);
+        }
+
+
         // Funcție de actualizare/adăugare tichet (folosită de SocketIO)
         function upsertTicket(ticket) {
             ticketsData[ticket.id] = ticket;
             // Pur și simplu re-randăm toată lista
             renderTickets(Object.values(ticketsData));
+
+            // Re-deschide detalii dacă era deschis înainte de re-randare
+            const card = document.getElementById(`ticket-${ticket.id}`);
+            if (card) {
+                 // Verifică dacă tichetul era deja deschis (clasa 'open' este menținută prin re-randare dacă nu e specificat altfel)
+                 // Totuși, ca măsură de siguranță, putem încerca să îl forțăm să se deschidă dacă avem nevoie.
+            }
         }
 
         // Funcție de ștergere tichet (folosită de SocketIO)
@@ -558,7 +621,8 @@
         // Funcții globale pentru a putea fi apelate din onclick
         window.toggleTicketDetails = toggleTicketDetails;
         window.handleDeleteClick = handleDeleteClick;
-        window.handleStatusChange = handleStatusChange; // NOU: Facem funcția vizibilă global
+        window.handleStatusChange = handleStatusChange;
+        window.updateStatusAndColor = updateStatusAndColor;
 
 
         // GESTIONARE EVENIMENTE SOCKETIO
